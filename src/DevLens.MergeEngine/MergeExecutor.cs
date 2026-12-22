@@ -71,7 +71,9 @@ public sealed class MergeExecutor
         if (Which("node") != null)
             foreach (var f in ProjectImporter.Enumerate(dir).Where(f => f.EndsWith(".js") || f.EndsWith(".mjs")).Take(300))
             { var (c, _, e) = await Run("node", $"--check \"{f}\"", dir, 20000, ct); if (c != 0) { ok = false; msgs.Add($"{Path.GetRelativePath(dir, f)}: {e.Trim().Split('\n').FirstOrDefault()}"); } }
-        var proj = Directory.EnumerateFiles(dir, "*.sln").Concat(Directory.EnumerateFiles(dir, "*.csproj")).FirstOrDefault();
+        // أقرب ملف بناء: كثير من المشاريع تضعه داخل src وليس في الجذر
+        var proj = ProjectImporter.Enumerate(dir).Where(f => f.EndsWith(".sln", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+            .Select(f => (Full: f, Rel: Path.GetRelativePath(dir, f))).OrderBy(f => f.Rel.Count(c => c is '\\' or '/')).ThenBy(f => f.Rel.EndsWith(".sln", StringComparison.OrdinalIgnoreCase) ? 0 : 1).ThenBy(f => f.Rel, StringComparer.OrdinalIgnoreCase).Select(f => f.Full).FirstOrDefault();
         if (proj != null && !allowBuild) msgs.Add("ℹ dotnet build skipped: building runs code from the project. Tick 'Allow build' only for projects you trust.");
         else if (proj != null && Which("dotnet") != null)
         {

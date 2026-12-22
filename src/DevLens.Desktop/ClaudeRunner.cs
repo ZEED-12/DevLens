@@ -14,7 +14,7 @@ public record ClaudeResult(bool Ok, string Text, int ToolCalls, double Seconds);
 /// </summary>
 public static class ClaudeRunner
 {
-    public static readonly string[] Read = { "projects", "context", "outline", "read", "search", "changes", "map", "build", "skill" };
+    public static readonly string[] Read = { "projects", "context", "outline", "read", "search", "changes", "map", "build", "skill", "memory" };
     public static string? Find()
     {
         foreach (var d in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries)) try { var f = Path.Combine(d.Trim('"'), "claude.exe"); if (Path.IsPathFullyQualified(f) && File.Exists(f)) return f; } catch (ArgumentException) { }

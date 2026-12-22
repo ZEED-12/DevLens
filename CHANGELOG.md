@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.1
+- Fixed: the build check skipped projects whose project file is inside a folder such as `src`, and still said all was well. It now builds them.
+- An AI started inside DevLens can read and save project notes.
+- `--try-ai` can test a merge of two real projects (`DEVLENS_TRY_PAIR`).
+
 ## 2.2.0
 - Light and dark mode. The first start follows Windows.
 - 23 skills and 14 rules that a connected AI receives by itself, plus your own.
