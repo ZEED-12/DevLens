@@ -28,6 +28,11 @@ public sealed class TreeController
         _back.Push(() => { RemoveProjectCore(p.Id); return Task.CompletedTask; });
         await ReloadConnectionsAsync();
     }
+    /// <summary>مشروع واحد فقط في الشجرة، مفتوحاً على أول مستوى.</summary>
+    public async Task ShowOnlyAsync(Project p)
+    {
+        foreach (var id in Model.Roots.Select(r => r.ProjectId).ToList()) Model.RemoveProject(id); Selection.Clear(); Highlight.Clear(); SelectedConnection = null; await AddProjectAsync(p); _back.Clear(); Raise();
+    }
     void RemoveProjectCore(Guid id) { Model.RemoveProject(id); Selection.RemoveAll(s => s.ProjectId == id); Raise(); }
     public async Task RemoveProjectAsync(Guid id)
     {

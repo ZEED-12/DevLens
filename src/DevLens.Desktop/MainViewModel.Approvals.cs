@@ -44,11 +44,14 @@ public partial class MainViewModel
     {
         await using var db = _db.Create(); var e = await db.PendingEdits.FindAsync(id); if (e != null) { e.Status = status; await db.SaveChangesAsync(); }
     }
+    /// <summary>قد يضيف الذكاء تعديلاً على نفس الاقتراح بعد عرضه: لا نطبّق إلا ما رآه المستخدم.</summary>
+    async Task<bool> SameAsShown(PendingEdit e) { await using var db = _db.Create(); var n = await db.PendingEdits.AsNoTracking().FirstOrDefaultAsync(x => x.Id == e.Id); return n is { Status: "pending" } && n.NewContent == e.NewContent; }
     [RelayCommand] async Task ApproveEdit()
     {
         var a = SelectedApproval; if (a == null) return;
         try
         {
+            if (!await SameAsShown(a.Edit)) { await LoadApprovals(); Status = "The proposal changed after it was shown. Review it again."; return; }
             var current = PendingEdit.HashOf(SafePaths.Inside(a.Project.RootPath, a.Edit.Path));
             if (current != a.Edit.BaseHash || current != _shownHash) { await Mark(a.Edit.Id, "stale"); await LoadApprovals(); Status = "The file changed; the proposal was discarded."; return; }
             await _sp.GetRequiredService<ModificationService>().ApplyAsync(a.Project, new[] { new EditProposal(a.Edit.Path, a.Edit.NewContent) }, "MCP edit: " + a.Edit.Path);
@@ -62,7 +65,7 @@ public partial class MainViewModel
     {
         var a = SelectedApproval; if (a == null) return; var all = Approvals.Where(x => x.Project.Id == a.Project.Id).ToList(); if (System.Windows.MessageBox.Show(string.Format(Loc.T("Apply {0} edits to {1}? A backup of each file is kept."), all.Count, a.Project.Name) + "\n\n" + string.Join("\n", all.Take(15).Select(x => x.Edit.Path)) + (all.Count > 15 ? "\n…" : ""), "DevLens", System.Windows.MessageBoxButton.YesNo) != System.Windows.MessageBoxResult.Yes) return; int ok = 0, stale = 0;
         foreach (var x in all)
-            try { if (PendingEdit.HashOf(SafePaths.Inside(x.Project.RootPath, x.Edit.Path)) != x.Edit.BaseHash) { await Mark(x.Edit.Id, "stale"); stale++; continue; } await _sp.GetRequiredService<ModificationService>().ApplyAsync(x.Project, new[] { new EditProposal(x.Edit.Path, x.Edit.NewContent) }, "AI edit: " + x.Edit.Path); await Mark(x.Edit.Id, "applied"); ok++; }
+            try { if (!await SameAsShown(x.Edit)) { stale++; continue; } if (PendingEdit.HashOf(SafePaths.Inside(x.Project.RootPath, x.Edit.Path)) != x.Edit.BaseHash) { await Mark(x.Edit.Id, "stale"); stale++; continue; } await _sp.GetRequiredService<ModificationService>().ApplyAsync(x.Project, new[] { new EditProposal(x.Edit.Path, x.Edit.NewContent) }, "AI edit: " + x.Edit.Path); await Mark(x.Edit.Id, "applied"); ok++; }
             catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException) { Status = "Error: " + ex.Message; }
         await LoadApprovals(); Status = $"Applied {ok}, skipped {stale} because the file changed.";
     }

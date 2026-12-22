@@ -131,7 +131,7 @@ public sealed class ProjectImporter
 
     public static IEnumerable<string> Enumerate(string root)
     {
-        var stack = new Stack<string>(); stack.Push(root);
+        var stack = new Stack<string>(); stack.Push(root); bool recovered = File.Exists(Path.Combine(root, "BINARY.md")); // برنامج مسترجع: نسخته الأصلية ليست كوداً يُفهرس
         while (stack.Count > 0)
         {
             var d = stack.Pop();
@@ -142,7 +142,7 @@ public sealed class ProjectImporter
             foreach (var s in dirs)
             {
                 var n = Path.GetFileName(s);
-                if (LanguageDetector.IgnoredDirs.Contains(n)) continue;
+                if (LanguageDetector.IgnoredDirs.Contains(n) || recovered && d == root && (n is "original" or "unpacked")) continue;
                 if (n.Equals("packages", StringComparison.OrdinalIgnoreCase) && IsNuGetCache(s)) continue; // packages في المستودعات الكبيرة كود حقيقي
                 // نتجاهل الروابط الرمزية لتفادي الخروج من المجلد
                 try { if (new DirectoryInfo(s).Attributes.HasFlag(FileAttributes.ReparsePoint)) continue; } catch { continue; }

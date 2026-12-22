@@ -63,7 +63,7 @@
                     <TextBlock Text="{Binding SavingsText}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{DynamicResource Ok}" Margin="4,0,0,20"/>
                     <TextBlock Text="My projects" FontWeight="Bold" FontSize="19" Margin="0,0,0,12"/>
                     <TextBlock Text="Nothing here yet. Press “Pick a folder” to add your first project." Foreground="{DynamicResource Dim}"><TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Projects.Count}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
-                    <ListBox ItemsSource="{Binding Projects}" SelectedItem="{Binding Selected}" HorizontalContentAlignment="Stretch" MouseDoubleClick="OpenProject" PreviewMouseWheel="PassWheel"><ListBox.ItemTemplate><DataTemplate><DockPanel><TextBlock DockPanel.Dock="Right" Text="{Binding StatusText, Converter={StaticResource L}}" Foreground="{Binding StatusBrush}" FontWeight="SemiBold" VerticalAlignment="Center"/><Border DockPanel.Dock="Left" Width="32" Height="32" CornerRadius="9" Background="{StaticResource CGreen}" Margin="0,0,12,0"><TextBlock Text="&#xE8B7;" Style="{StaticResource Ico}" FontSize="15"/></Border><TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center"/></DockPanel></DataTemplate></ListBox.ItemTemplate></ListBox>
+                    <ListBox ItemsSource="{Binding Projects}" SelectedItem="{Binding Selected}" HorizontalContentAlignment="Stretch" PreviewMouseLeftButtonUp="ProjectClick" ContextMenuOpening="ProjectContext" PreviewMouseWheel="PassWheel"><ListBox.ItemTemplate><DataTemplate><DockPanel><TextBlock DockPanel.Dock="Right" Text="{Binding StatusText, Converter={StaticResource L}}" Foreground="{Binding StatusBrush}" FontWeight="SemiBold" VerticalAlignment="Center"/><Border DockPanel.Dock="Left" Width="32" Height="32" CornerRadius="9" Background="{StaticResource CGreen}" Margin="0,0,12,0"><TextBlock Text="&#xE8B7;" Style="{StaticResource Ico}" FontSize="15"/></Border><TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center"/></DockPanel></DataTemplate></ListBox.ItemTemplate></ListBox>
                 </StackPanel></ScrollViewer>
 
                 <!-- PROJECTS -->
@@ -76,7 +76,7 @@
                             <Button Tag="&#xE72C;" Content="Update" Command="{Binding IndexCommand}" ToolTip="Read what changed since last time"/><Button Content="Read everything again" Command="{Binding ForceIndexCommand}"/>
                             <Button Content="Archive / Restore" Command="{Binding ArchiveCommand}"/><Button Content="Remove from DevLens" Command="{Binding RemoveCommand}"/>
                         </WrapPanel>
-                        <ListBox ItemsSource="{Binding Projects}" SelectedItem="{Binding Selected}"><ListBox.ItemTemplate><DataTemplate>
+                        <ListBox ItemsSource="{Binding Projects}" SelectedItem="{Binding Selected}" PreviewMouseLeftButtonUp="ProjectClick" ContextMenuOpening="ProjectContext"><ListBox.ItemTemplate><DataTemplate>
                             <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <StackPanel><TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold"/><TextBlock Text="{Binding Subtitle}" Foreground="{DynamicResource Dim}" FontSize="12" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/></StackPanel>
                                 <TextBlock Grid.Column="1" Text="{Binding StatusText, Converter={StaticResource L}}" Foreground="{Binding StatusBrush}" VerticalAlignment="Center"/></Grid></DataTemplate></ListBox.ItemTemplate></ListBox>
@@ -90,14 +90,13 @@
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="340"/></Grid.ColumnDefinitions>
                     <StackPanel Grid.ColumnSpan="3" Margin="0,0,0,10">
-                        <TextBlock Text="Project Tree Intelligence" Style="{StaticResource H1}" Margin="0,0,0,8"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8"><TextBlock Text="Project tree" Style="{StaticResource H1}" Margin="0,0,18,0" VerticalAlignment="Center"/><ComboBox ItemsSource="{Binding TreeProjects}" SelectedItem="{Binding TreeProject}" DisplayMemberPath="Name" MinWidth="260" Tag="Choose a project" ToolTip="Only this project is shown"/></StackPanel>
                         <WrapPanel>
-                            <ComboBox ItemsSource="{Binding TreeProjects}" SelectedItem="{Binding TreeProject}" DisplayMemberPath="Name" MinWidth="170"/>
-                            <Button Content="Add to tree" Command="{Binding AddToTreeCommand}"/><Button Content="Remove" Command="{Binding RemoveFromTreeCommand}"/>
+                            <ComboBox ItemsSource="{Binding TreeProjects}" SelectedItem="{Binding TreeExtra}" DisplayMemberPath="Name" MinWidth="190" Tag="Compare with…" ToolTip="Shows a second project next to it"/><Button Content="Only this project" Command="{Binding OnlyThisCommand}"/>
                             <Button Content="Expand 1 level" Command="{Binding ExpandRootCommand}"/><Button Content="Collapse" Command="{Binding CollapseAllCommand}"/>
-                            <TextBox Width="160" Text="{Binding TreeSearch, UpdateSourceTrigger=PropertyChanged}" ToolTip="Search files / symbols in the tree" Margin="0,0,12,0"/>
+                            <TextBox Width="160" Text="{Binding TreeSearch, UpdateSourceTrigger=PropertyChanged}" Tag="Search…" ToolTip="Search files / symbols in the tree" Margin="0,0,12,0"/>
                             <ComboBox ItemsSource="{Binding ConnectionTypes}" SelectedItem="{Binding ConnType}" MinWidth="130"/>
-                            <TextBox Width="110" Text="{Binding ConnLabel}" ToolTip="Connection label" Margin="0,0,8,0"/>
+                            <TextBox Width="110" Text="{Binding ConnLabel}" Tag="Line name" ToolTip="Connection label" Margin="0,0,8,0"/>
                             <Button Content="Analyze 2" Command="{Binding AnalyzeSelectionCommand}"/><Button Content="Connect 2" Command="{Binding ConnectCommand}"/>
                             <Button Content="← Back" Command="{Binding BackTreeCommand}" ToolTip="Undo the last step (Ctrl+Z)"/><Button Content="🗑 Delete" Command="{Binding DeleteTreeCommand}" ToolTip="Delete the selected line, remove the selected project from the tree, or delete a node's connections (Del)"/>
                             <Button Content="＋" Click="ZoomIn" Padding="9,6"/><Button Content="－" Click="ZoomOut" Padding="9,6"/><Button Content="Fit view" Click="ResetView"/>
@@ -106,11 +105,11 @@
                     <Border Grid.Row="1" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8" ClipToBounds="True"><l:TreeSurface x:Name="Surface"/></Border>
                     <Border Grid.Row="1" Grid.Column="2" Style="{StaticResource Card}"><DockPanel>
                         <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
-                            <TextBox Text="{Binding NodeLabelText}" ToolTip="Custom label" Margin="0,0,0,6"/>
-                            <TextBox Text="{Binding NoteText}" ToolTip="Note" Height="60" AcceptsReturn="True" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                            <TextBox Text="{Binding NodeLabelText}" Tag="Your own name for it" ToolTip="Custom label" Margin="0,0,0,6"/>
+                            <TextBox Text="{Binding NoteText}" Tag="Note" ToolTip="Note" Height="60" AcceptsReturn="True" TextWrapping="Wrap" Margin="0,0,0,6"/>
                             <WrapPanel><Button Content="Save note/label" Command="{Binding SaveNoteCommand}"/><Button Content="★ Bookmark" Command="{Binding ToggleBookmarkCommand}"/><Button Content="→ Merge Studio" Command="{Binding SendSelectionToMergeCommand}"/></WrapPanel>
                         </StackPanel>
-                        <ScrollViewer VerticalScrollBarVisibility="Auto"><TextBlock Text="{Binding TreeDetails}" TextWrapping="Wrap" FontFamily="Consolas" FontSize="12" LineHeight="18"/></ScrollViewer></DockPanel></Border>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"><TextBlock Text="{Binding TreeDetails}" FlowDirection="LeftToRight" TextWrapping="Wrap" FontFamily="Consolas" FontSize="12" LineHeight="18"/></ScrollViewer></DockPanel></Border>
                 </Grid>
 
                 <!-- DEPENDENCY GRAPH -->
@@ -170,7 +169,7 @@
                         <TextBox DockPanel.Dock="Top" Text="{Binding RevQuery, UpdateSourceTrigger=PropertyChanged, Delay=300}" Tag="CreateFile, login, http…" ToolTip="Search: a name, a Windows function, or text" Margin="0,0,0,8" FlowDirection="LeftToRight"/>
                         <ListBox ItemsSource="{Binding RevItems}" SelectedItem="{Binding RevItem}" FlowDirection="LeftToRight" VirtualizingStackPanel.VirtualizationMode="Recycling" ScrollViewer.HorizontalScrollBarVisibility="Disabled"><ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" FontFamily="Consolas" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip="{Binding}"/></DataTemplate></ListBox.ItemTemplate></ListBox></DockPanel>
                     <DockPanel Grid.Row="2" Grid.Column="2"><WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8"><Button Content="Overview" Command="{Binding RevOverviewCommand}"/><CheckBox Content="Every detail" IsChecked="{Binding RevFull}"/></WrapPanel><TextBox Text="{Binding ReportText, Mode=OneWay}"><TextBox.Style><Style TargetType="TextBox" BasedOn="{StaticResource Mono}"><Setter Property="FlowDirection" Value="{Binding AnswerFlow}"/><Style.Triggers><DataTrigger Binding="{Binding IsAnswer}" Value="True"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/><Setter Property="FontSize" Value="14"/></DataTrigger></Style.Triggers></Style></TextBox.Style></TextBox></DockPanel>
-                    <WrapPanel Grid.Row="3" Grid.ColumnSpan="3" Margin="0,12,0,0"><Button Content="{Binding AskBinLabel}" Command="{Binding AskClaudeDesktopCommand}" Style="{StaticResource AiButton}"/><Button Tag="&#xE8F4;" Content="Turn it into a project" Command="{Binding RevExportCommand}" ToolTip="Recovers readable code into a new folder and opens it as a project"/><Button Tag="&#xE8AB;" Content="Compare with another version…" Command="{Binding RevCompareCommand}"/><Button Content="Ask another AI" Command="{Binding ReportToAiCommand}"/></WrapPanel>
+                    <WrapPanel Grid.Row="3" Grid.ColumnSpan="3" Margin="0,12,0,0"><Button Tag="&#xE8C8;" Content="Copy the whole program" Command="{Binding RevExportCommand}" Style="{StaticResource Primary}" ToolTip="An exact copy that runs, all of its recoverable code, and a new build"/><Button Content="{Binding AskBinLabel}" Command="{Binding AskClaudeDesktopCommand}" Style="{StaticResource AiButton}"/><Button Tag="&#xE838;" Content="Open the copy's folder" Command="{Binding OpenCloneCommand}"><Button.Style><Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Style.Triggers><DataTrigger Binding="{Binding CloneDir}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Button.Style></Button><Button Tag="&#xE8AB;" Content="Compare with another version…" Command="{Binding RevCompareCommand}"/><Button Content="Ask another AI" Command="{Binding ReportToAiCommand}"/></WrapPanel>
                 </Grid>
 
                 <!-- AI ASSISTANT -->

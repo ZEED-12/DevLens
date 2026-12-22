@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.3.0
+- Reverse engineering copies the whole program with one press: an exact copy that runs, the code of every part, screens (XAML), icons, resources and libraries, and a solution that is built again from that code.
+- A part whose recovered code does not build uses its original file, and DevLens says so. A connected AI can explain the program and propose fixes for your approval.
+- Small launchers such as `Name.exe` beside `app-1.2.3` folders are followed to the real program.
+- Each copy has a `RIGHTS.md` with the owners and licences found. Notices and licence checks are never removed.
+- The project tree shows one project that you choose, with everything about it. A second one can be added to compare.
+- Fixed: when an AI proposed several changes to one file, only the first could be applied. They are now joined in one proposal.
+- Press a project for its options: show file location, copy the path, tree, details, update, build, archive, remove.
+
 ## 2.2.1
 - Fixed: the build check skipped projects whose project file is inside a folder such as `src`, and still said all was well. It now builds them.
 - An AI started inside DevLens can read and save project notes.

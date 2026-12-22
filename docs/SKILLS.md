@@ -150,7 +150,7 @@ Offer re-recover-project if the user wants editable source.
 **Open an Electron or web-based app** · فتح تطبيق Electron
 
 1. Find resources/app.asar beside the exe; devlens_binary on the .asar lists it.
-2. Ask the user to press "Turn it into a project" in DevLens; then it is a normal project for devlens_context and devlens_outline.
+2. Ask the user to press "Copy the whole program" in DevLens; then it is a normal project for devlens_context and devlens_outline.
 3. Read package.json (main, dependencies), then the main process, preload, IPC channel names, then the renderer.
 4. Security points: nodeIntegration, contextIsolation, shell.openExternal with outside input, update URL.
 Minified code: search by string and API, not by variable name.
@@ -178,11 +178,13 @@ Report: what it does (2 sentences), main parts with function names, technologies
 ### re-recover
 **Turn a program back into a project** · تحويل برنامج إلى مشروع
 
-1. Confirm the user owns it or may study it; keep licence notices.
-2. The user presses "Turn it into a project" in DevLens. .NET gives C#; native gives annotated asm only.
-3. In the new project: devlens_outline, find the project file, list missing packages and resources.
-4. Fix build blockers first (references, target framework, compiler-generated names), one small devlens_propose_edit each.
-5. Then rename and tidy one area at a time. State clearly what cannot be recovered: comments, local names, native source.
+1. Confirm the user owns it or may study it. Never remove copyright notices, licence files, or licence and activation checks.
+2. The user presses "Copy the whole program" in DevLens. The folder "original" is an exact copy; the other folders are recovered code: .NET gives C#, Electron gives JavaScript, native gives annotated asm only.
+3. In the new project read BINARY.md, RIGHTS.md and PROBLEMS.md, then devlens_outline.
+4. Fix build errors first, one small devlens_propose_edit each. Change syntax the decompiler got wrong, never behaviour.
+5. Typical causes: compiler-generated names, a private setter used by generated code (make it internal), casts on boxed structs, duplicate generated members.
+6. After approval the user presses the project and chooses "Build it". Do not say it builds before that.
+7. Then rename and tidy one area at a time. State clearly what cannot be recovered: comments, local names, native source.
 
 ### re-safety
 **Check whether a program looks safe** · هل البرنامج آمن؟

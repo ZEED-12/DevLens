@@ -48,6 +48,8 @@ public class McpTests
         var (e, _, p) = await Setup(); using var _e = e; var t = Tools(e); var file = Path.Combine(p.RootPath, "A.cs"); var before = File.ReadAllText(file);
         var r = await t.CallAsync("devlens_propose_edit", A("""{"project":"Proj","path":"A.cs","old_text":"a + b","new_text":"b + a"}"""));
         Assert.Contains("waiting", r); Assert.Equal(before, File.ReadAllText(file));
+        // تعديل ثانٍ على نفس الملف يُبنى فوق الأول ولا يضيّعه
+        Assert.Contains("Added to proposal", await t.CallAsync("devlens_propose_edit", A("""{"project":"Proj","path":"A.cs","old_text":"b + a","new_text":"b + a + 0"}"""))); Assert.Contains("exactly once", await t.CallAsync("devlens_propose_edit", A("""{"project":"Proj","path":"A.cs","old_text":"a + b","new_text":"x"}"""))); Assert.Equal(before, File.ReadAllText(file));
         foreach (var bad in new[] { "../x.cs", "C:/Windows/x.cs", "secrets.json", ".git/config.json", "x.exe" })
         {
             var args = new JsonObject { ["project"] = "Proj", ["path"] = bad, ["new_content"] = "x" };

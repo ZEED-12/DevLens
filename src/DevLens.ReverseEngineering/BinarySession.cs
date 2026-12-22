@@ -30,7 +30,7 @@ public sealed class BinarySession
     BinarySession(string path)
     {
         FilePath = path; _b = File.ReadAllBytes(path); Report = PeAnalyzer.Analyze(path); Managed = Report.DotNet.Count > 0; Bundle = !Managed && FindBundle(path) > 0; Container = Detect();
-        _nat = new(() => NativeImage.Load(_b)); _cs = new(() => { if (!Managed) return null; try { return new CSharpDecompiler(path, Settings()); } catch (Exception e) when (e is PEFileNotSupportedException or BadImageFormatException or IOException) { return null; } }); _str = new(() => PeAnalyzer.AllStrings(_b));
+        _nat = new(() => NativeImage.Load(_b)); _cs = new(() => { if (!Managed) return null; try { return new CSharpDecompiler(path, Settings()); } catch (Exception e) when (e is MetadataFileNotSupportedException or BadImageFormatException or IOException) { return null; } }); _str = new(() => PeAnalyzer.AllStrings(_b));
     }
     static DecompilerSettings Settings() => new(ICSharpCode.Decompiler.CSharp.LanguageVersion.Latest) { ThrowOnAssemblyResolveErrors = false };
     public NativeImage? Native => Managed ? null : _nat.Value; public List<string> Strings => _str.Value;
@@ -58,7 +58,7 @@ public sealed class BinarySession
         var api = Report.Imports.SelectMany(i => i.Functions.Select(f => Path.GetFileNameWithoutExtension(i.Dll).ToLowerInvariant() + "!" + f)).ToList(); var users = new Dictionary<string, List<string>>();
         if (Native is { } n) { api = api.Concat(n.ImportNames).DistinctBy(a => a.ToLowerInvariant()).ToList(); foreach (var f in n.Funcs.Values) foreach (var a in f.Apis) { var k = a[(a.IndexOf('!') + 1)..]; if (!users.TryGetValue(k, out var l)) users[k] = l = new(); if (l.Count < 3 && !f.Name.StartsWith("j_")) l.Add(f.Name); } }
         var r = new List<Capability>(); foreach (var (cap, rx) in Caps) { var hit = api.Where(a => Regex.IsMatch(a, rx.StartsWith("!") ? rx + "(Ex)?(A|W)?$" : rx, RegexOptions.IgnoreCase)).Select(a => a[(a.IndexOf('!') + 1)..]).Distinct().Take(4).ToList(); if (hit.Count > 0) r.Add(new(cap, string.Join(", ", hit.Select(h => users.TryGetValue(h, out var u) && u.Count > 0 ? $"{h} ← {u[0]}" : h)))); }
-        if (Managed && _cs.Value is { } c) { var ns = c.TypeSystem.MainModule.PEFile.Metadata.TypeReferences.Select(t => c.TypeSystem.MainModule.PEFile.Metadata.GetTypeReference(t)).Select(t => c.TypeSystem.MainModule.PEFile.Metadata.GetString(t.Namespace) + "." + c.TypeSystem.MainModule.PEFile.Metadata.GetString(t.Name)).ToHashSet(); foreach (var (cap, rx) in new[] { ("Network", @"^System\.Net\."), ("Files", @"^System\.IO\.(File|Directory)"), ("Registry", @"^Microsoft\.Win32\.Registry"), ("Starts programs", @"^System\.Diagnostics\.Process$"), ("Encryption", @"^System\.Security\.Cryptography\."), ("Loads code at runtime", @"^System\.Reflection\.(Assembly|Emit)"), ("Calls native code", @"DllImport|Marshal$") }) { var h = ns.Where(x => Regex.IsMatch(x, rx)).Take(3).ToList(); if (h.Count > 0) r.Add(new(cap, string.Join(", ", h))); } }
+        if (Managed && _cs.Value is { } c) { var ns = c.TypeSystem.MainModule.MetadataFile.Metadata.TypeReferences.Select(t => c.TypeSystem.MainModule.MetadataFile.Metadata.GetTypeReference(t)).Select(t => c.TypeSystem.MainModule.MetadataFile.Metadata.GetString(t.Namespace) + "." + c.TypeSystem.MainModule.MetadataFile.Metadata.GetString(t.Name)).ToHashSet(); foreach (var (cap, rx) in new[] { ("Network", @"^System\.Net\."), ("Files", @"^System\.IO\.(File|Directory)"), ("Registry", @"^Microsoft\.Win32\.Registry"), ("Starts programs", @"^System\.Diagnostics\.Process$"), ("Encryption", @"^System\.Security\.Cryptography\."), ("Loads code at runtime", @"^System\.Reflection\.(Assembly|Emit)"), ("Calls native code", @"DllImport|Marshal$") }) { var h = ns.Where(x => Regex.IsMatch(x, rx)).Take(3).ToList(); if (h.Count > 0) r.Add(new(cap, string.Join(", ", h))); } }
         return r;
     }
 
@@ -120,14 +120,14 @@ public sealed class BinarySession
     }
     string DotNetUses(string q)
     {
-        var md = _cs.Value?.TypeSystem.MainModule.PEFile.Metadata; if (md == null) return "Not available."; var pe = _cs.Value!.TypeSystem.MainModule.PEFile; var want = new HashSet<int>();
+        var md = _cs.Value?.TypeSystem.MainModule.MetadataFile.Metadata; if (md == null) return "Not available."; var pe = _cs.Value!.TypeSystem.MainModule.MetadataFile; var want = new HashSet<int>();
         string TN(EntityHandle h) => h.Kind switch { HandleKind.TypeReference => md.GetString(md.GetTypeReference((TypeReferenceHandle)h).Name), HandleKind.TypeDefinition => md.GetString(md.GetTypeDefinition((TypeDefinitionHandle)h).Name), _ => "" };
         foreach (var h in md.MemberReferences) { var m = md.GetMemberReference(h); if ((TN(m.Parent) + "." + md.GetString(m.Name)).Contains(q, StringComparison.OrdinalIgnoreCase)) want.Add(Tok(h)); } foreach (var h in md.MethodDefinitions) { var m = md.GetMethodDefinition(h); if ((TN(m.GetDeclaringType()) + "." + md.GetString(m.Name)).Contains(q, StringComparison.OrdinalIgnoreCase)) want.Add(Tok(h)); }
         for (int i = 1; i < md.GetHeapSize(HeapIndex.UserString);) { var h = MetadataTokens.UserStringHandle(i); var s = md.GetUserString(h); if (s.Contains(q, StringComparison.OrdinalIgnoreCase)) want.Add(0x70000000 | i); var nx = md.GetNextHandle(h); if (nx.IsNil) break; i = MetadataTokens.GetHeapOffset(nx); }
         if (want.Count == 0) return "Nothing matches."; var res = new List<string>();
         foreach (var h in md.MethodDefinitions)
         {
-            var m = md.GetMethodDefinition(h); if (m.RelativeVirtualAddress == 0) continue; byte[]? il; try { il = pe.Reader.GetMethodBody(m.RelativeVirtualAddress).GetILBytes(); } catch (BadImageFormatException) { continue; } if (il == null) continue;
+            var m = md.GetMethodDefinition(h); if (m.RelativeVirtualAddress == 0) continue; byte[]? il; try { il = pe.GetMethodBody(m.RelativeVirtualAddress).GetILBytes(); } catch (BadImageFormatException) { continue; } if (il == null) continue;
             for (int i = 1; i + 4 <= il.Length; i++) if (il[i - 1] is 0x28 or 0x6F or 0x73 or 0x72 or 0x06 or 0x07 && want.Contains(BitConverter.ToInt32(il, i))) { res.Add(TN(m.GetDeclaringType()) + "." + md.GetString(m.Name)); break; }
             if (res.Count >= 40) break;
         }
@@ -141,45 +141,59 @@ public sealed class BinarySession
         var x = new BinarySession(Path.GetFullPath(a)); var y = new BinarySession(Path.GetFullPath(b)); var s = new StringBuilder($"{Path.GetFileName(a)} ({x.Report.Size:N0}) → {Path.GetFileName(b)} ({y.Report.Size:N0}){(x.Report.Sha256 == y.Report.Sha256 ? "  IDENTICAL" : "")}\n");
         void D(string t, IEnumerable<string> p, IEnumerable<string> q) { var (pp, qq) = (p.ToHashSet(), q.ToHashSet()); var add = qq.Except(pp).ToList(); var rem = pp.Except(qq).ToList(); if (add.Count + rem.Count == 0) return; s.AppendLine($"{t}: +{add.Count} −{rem.Count}"); foreach (var i in add.Take(15)) s.AppendLine("  + " + (i.Length > 120 ? i[..120] : i)); foreach (var i in rem.Take(15)) s.AppendLine("  - " + (i.Length > 120 ? i[..120] : i)); }
         D("Imports", x.Report.Imports.SelectMany(i => i.Functions.Select(f => i.Dll + "!" + f)), y.Report.Imports.SelectMany(i => i.Functions.Select(f => i.Dll + "!" + f)));
-        if (x.Managed && y.Managed) { static Dictionary<string, string> M(BinarySession z) { var r = new Dictionary<string, string>(); var c = z._cs.Value; if (c == null) return r; foreach (var t in c.TypeSystem.MainModule.TypeDefinitions) foreach (var m in t.Methods.Where(m => !m.MetadataToken.IsNil)) { var d = c.TypeSystem.MainModule.PEFile.Metadata.GetMethodDefinition((MethodDefinitionHandle)m.MetadataToken); string h = ""; if (d.RelativeVirtualAddress != 0) try { h = Shape(c.TypeSystem.MainModule.PEFile.Reader.GetMethodBody(d.RelativeVirtualAddress).GetILBytes() ?? Array.Empty<byte>()); } catch (BadImageFormatException) { } r.TryAdd($"{t.FullName}.{m.Name}({string.Join(",", m.Parameters.Select(p => p.Type.Name))})", h); } return r; } var (m1, m2) = (M(x), M(y)); D("Methods", m1.Keys, m2.Keys); var ch = m1.Where(k => m2.TryGetValue(k.Key, out var v) && v != k.Value).Select(k => k.Key).ToList(); s.AppendLine($"Changed methods: {ch.Count}"); foreach (var c in ch.Take(40)) s.AppendLine("  ~ " + c); }
+        if (x.Managed && y.Managed) { static Dictionary<string, string> M(BinarySession z) { var r = new Dictionary<string, string>(); var c = z._cs.Value; if (c == null) return r; foreach (var t in c.TypeSystem.MainModule.TypeDefinitions) foreach (var m in t.Methods.Where(m => !m.MetadataToken.IsNil)) { var d = c.TypeSystem.MainModule.MetadataFile.Metadata.GetMethodDefinition((MethodDefinitionHandle)m.MetadataToken); string h = ""; if (d.RelativeVirtualAddress != 0) try { h = Shape(c.TypeSystem.MainModule.MetadataFile.GetMethodBody(d.RelativeVirtualAddress).GetILBytes() ?? Array.Empty<byte>()); } catch (BadImageFormatException) { } r.TryAdd($"{t.FullName}.{m.Name}({string.Join(",", m.Parameters.Select(p => p.Type.Name))})", h); } return r; } var (m1, m2) = (M(x), M(y)); D("Methods", m1.Keys, m2.Keys); var ch = m1.Where(k => m2.TryGetValue(k.Key, out var v) && v != k.Value).Select(k => k.Key).ToList(); s.AppendLine($"Changed methods: {ch.Count}"); foreach (var c in ch.Take(40)) s.AppendLine("  ~ " + c); }
         else if (x.Native is { } n1 && y.Native is { } n2) { var h1 = n1.Funcs.Values.Select(f => f.Hash).ToHashSet(); var h2 = n2.Funcs.Values.Select(f => f.Hash).ToHashSet(); s.AppendLine($"Functions: {n1.Funcs.Count} → {n2.Funcs.Count}. New or changed in the second file:"); foreach (var f in Rank(n2, "").Where(f => !h1.Contains(f.Hash)).Take(30)) s.AppendLine("  ~ " + Line(f)); s.AppendLine($"Only in the first file: {n1.Funcs.Values.Count(f => !h2.Contains(f.Hash))}"); }
         D("Strings", x.Strings.Where(PeAnalyzer.IsInteresting), y.Strings.Where(PeAnalyzer.IsInteresting)); return s.ToString();
         // الأرقام الداخلية (tokens) تتغير مع كل بناء، فنتجاهلها ونقارن شكل التعليمات
         static string Shape(byte[] il) { var o = new StringBuilder(); for (int i = 0; i < il.Length; i++) { o.Append(il[i].ToString("x2")); if (il[i] is 0x28 or 0x6F or 0x73 or 0x72 or 0x7B or 0x7D or 0x7E or 0x80 or 0x8D or 0x74 or 0x75 or 0xD0 or 0x8C or 0xA5) i += 4; } return Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(o.ToString())))[..16]; }
     }
 
-    /// <summary>يحوّل الملف إلى مجلد مشروع يُفتح ويُبحث فيه ويُدمج مثل أي مشروع.</summary>
+    /// <summary>بعض البرامج (مثل Discord) لها مشغّل صغير، والبرنامج الحقيقي في مجلد app-الإصدار بجانبه. نرجع مسار الحقيقي.</summary>
+    public static string RealProgram(string path)
+    {
+        var d = Path.GetDirectoryName(Path.GetFullPath(path)); if (d == null || !path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return path;
+        try { return Directory.GetDirectories(d, "app-*").Select(x => (F: Path.Combine(x, Path.GetFileName(path)), V: Version.TryParse(Path.GetFileName(x)[4..].Split('-')[0], out var v) ? v : null)).Where(x => x.V != null && File.Exists(x.F)).OrderByDescending(x => x.V).Select(x => x.F).FirstOrDefault() ?? path; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return path; }
+    }
+
+    /// <summary>البرنامج كاملاً: نسخة طبق الأصل في original، والكود المسترجع بجانبها كمشروع يُفتح ويُعدّل ويُبنى.</summary>
     public string ExportProject(string dir, CancellationToken ct = default)
     {
-        if (Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any()) throw new InvalidOperationException("The target folder is not empty."); Directory.CreateDirectory(dir); string what;
-        if (Managed) { Decompile(FilePath, dir, ct); what = "C# project"; }
+        if (RealProgram(FilePath) is var real && !real.Equals(FilePath, StringComparison.OrdinalIgnoreCase)) return Open(real).ExportProject(dir, ct);
+        if (Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any()) throw new InvalidOperationException("The target folder is not empty."); Directory.CreateDirectory(dir); File.WriteAllText(Path.Combine(dir, "BINARY.md"), $"# {Path.GetFileName(FilePath)}\n\n{Overview()}"); int copied = AppRecovery.CopyOriginal(FilePath, dir, ct); string what;
+        if (Managed) what = Full(FilePath, dir, "original", ct);
         else if (Bundle) what = FromBundle(dir, ct);
-        else if (Asar() is { } a) what = $"{ExtractAsar(a, dir, ct)} JavaScript app files";
-        else if (SideDll() is { } d) { Decompile(d, dir, ct); what = "C# project from " + Path.GetFileName(d); }
+        else if (Asar() is { } a) what = Electron(a, dir, ct);
+        else if (SideDll() is { } d) what = Full(d, dir, "original", ct);
         else if (Native is { } n)
         {
             var order = n.Funcs.Values.Where(f => !f.Name.StartsWith("j_")).OrderBy(f => f.Va).Take(30000).ToList(); int k = 0; Directory.CreateDirectory(Path.Combine(dir, "code"));
             foreach (var g in order.Chunk(150)) { ct.ThrowIfCancellationRequested(); File.WriteAllText(Path.Combine(dir, "code", $"part{++k:000}_{g[0].Va:X}.asm"), string.Join("\n", g.Select(f => n.Render(f, false, 250)))); }
-            File.WriteAllText(Path.Combine(dir, "strings.md"), string.Join("\n", Strings.Take(20000))); File.WriteAllText(Path.Combine(dir, "imports.md"), string.Join("\n", Report.Imports.Select(i => $"## {i.Dll}\n{string.Join(", ", i.Functions)}"))); what = $"{order.Count} functions as readable assembly";
+            File.WriteAllText(Path.Combine(dir, "strings.md"), string.Join("\n", Strings.Take(20000))); File.WriteAllText(Path.Combine(dir, "imports.md"), string.Join("\n", Report.Imports.Select(i => $"## {i.Dll}\n{string.Join(", ", i.Functions)}"))); what = $"{order.Count} functions as readable assembly (native code has no original source to recover)";
         }
-        else throw new InvalidOperationException("This format/CPU cannot be converted.");
-        File.WriteAllText(Path.Combine(dir, "BINARY.md"), $"# {Path.GetFileName(FilePath)}\n\n{Overview()}"); return what;
+        else what = "no readable code for this format";
+        return $"exact copy of {copied} file(s); {what}";
     }
-    static void Decompile(string file, string dir, CancellationToken ct) { using var pe = new PEFile(file, PEStreamOptions.PrefetchEntireImage); var res = new UniversalAssemblyResolver(file, false, pe.DetectTargetFrameworkId()); new WholeProjectDecompiler(Settings(), res, null, null).DecompileProject(pe, dir, ct); }
+    string Full(string file, string dir, string store, CancellationToken ct)
+    {
+        // نقرأ من النسخة إن وُجدت مكتباته فيها، وإلا من مكانه الأصلي
+        var r = AppRecovery.Recover(file, dir, store, ct); if (r.Problems.Count > 0) File.WriteAllText(Path.Combine(dir, "PROBLEMS.md"), "# What could not be recovered\n\n" + string.Join("\n", r.Problems.Take(200).Select(p => "- " + p))); return r.ToString();
+    }
+    /// <summary>برنامج ملف واحد: نفك محتواه في unpacked ثم نسترجعه مثل أي تطبيق.</summary>
     string FromBundle(string dir, CancellationToken ct)
     {
-        using var m = MemoryMappedFile.CreateFromFile(FilePath, FileMode.Open, null, 0, MemoryMappedFileAccess.Read); using var v = m.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read); SingleFileBundle.IsBundle(v, out var off); var man = SingleFileBundle.ReadManifest(v, off); var tmp = Path.Combine(Path.GetTempPath(), "devlens_bundle_" + Guid.NewGuid().ToString("N")[..8]); Directory.CreateDirectory(tmp); int n = 0; long total = 0;
-        try
+        using var m = MemoryMappedFile.CreateFromFile(FilePath, FileMode.Open, null, 0, MemoryMappedFileAccess.Read); using var v = m.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read); SingleFileBundle.IsBundle(v, out var off); var man = SingleFileBundle.ReadManifest(v, off); var tmp = Path.GetFullPath(Path.Combine(dir, "unpacked")); Directory.CreateDirectory(tmp); long total = 0;
+        foreach (var e in man.Entries)
         {
-            foreach (var e in man.Entries.Where(e => e.RelativePath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)))
-            {
-                ct.ThrowIfCancellationRequested(); var name = Path.GetFileName(e.RelativePath); if ((total += Math.Max(e.Size, 0)) > 2L << 30) break; using var src = m.CreateViewStream(e.Offset, e.CompressedSize > 0 ? e.CompressedSize : e.Size, MemoryMappedFileAccess.Read); using var o = File.Create(Path.Combine(tmp, name));
-                if (e.CompressedSize > 0) { using var df = new System.IO.Compression.DeflateStream(src, System.IO.Compression.CompressionMode.Decompress); var buf = new byte[81920]; long left = e.Size; int r; while (left > 0 && (r = df.Read(buf, 0, (int)Math.Min(buf.Length, left))) > 0) { o.Write(buf, 0, r); left -= r; } } else src.CopyTo(o);
-            }
-            var own = Directory.GetFiles(tmp).Where(f => !Regex.IsMatch(Path.GetFileName(f), @"^(System|Microsoft|Windows|netstandard|mscorlib|WindowsBase|Presentation|UIAutomation|ReachFramework|DirectWriteForwarder)", RegexOptions.IgnoreCase) && PeAnalyzer.Analyze(f).DotNet.Count > 0).OrderByDescending(f => Path.GetFileNameWithoutExtension(f).Equals(Path.GetFileNameWithoutExtension(FilePath), StringComparison.OrdinalIgnoreCase)).Take(12).ToList();
-            foreach (var f in own) { var d = Path.Combine(dir, Path.GetFileNameWithoutExtension(f)); Directory.CreateDirectory(d); try { Decompile(f, d, ct); n++; } catch (Exception e) when (e is DecompilerException or PEFileNotSupportedException or BadImageFormatException) { File.WriteAllText(Path.Combine(d, "ERROR.md"), e.Message); } }
+            ct.ThrowIfCancellationRequested(); var full = Path.GetFullPath(Path.Combine(tmp, e.RelativePath)); if (!full.StartsWith(tmp + "\\", StringComparison.OrdinalIgnoreCase) || e.RelativePath.Contains(':')) throw new InvalidOperationException("Unsafe path in the bundle."); if ((total += Math.Max(e.Size, 0)) > 2L << 30) throw new InvalidOperationException("The bundle is larger than 2 GB."); Directory.CreateDirectory(Path.GetDirectoryName(full)!); using var src = m.CreateViewStream(e.Offset, e.CompressedSize > 0 ? e.CompressedSize : e.Size, MemoryMappedFileAccess.Read); using var o = File.Create(full);
+            if (e.CompressedSize > 0) { using var df = new System.IO.Compression.DeflateStream(src, System.IO.Compression.CompressionMode.Decompress); var buf = new byte[81920]; long left = e.Size; int r; while (left > 0 && (r = df.Read(buf, 0, (int)Math.Min(buf.Length, left))) > 0) { o.Write(buf, 0, r); left -= r; } } else src.CopyTo(o);
         }
-        finally { try { Directory.Delete(tmp, true); } catch (IOException) { } } return $"{n} C# projects from the bundle";
+        var cfg = Directory.GetFiles(tmp, "*.runtimeconfig.json").FirstOrDefault(); var main = cfg == null ? "" : Path.Combine(tmp, Path.GetFileName(cfg)[..^".runtimeconfig.json".Length] + ".dll"); if (!File.Exists(main)) main = Path.Combine(tmp, Path.GetFileNameWithoutExtension(FilePath) + ".dll"); if (!File.Exists(main)) throw new InvalidOperationException("The main program inside the bundle was not found."); return Full(main, dir, "unpacked", ct);
+    }
+    /// <summary>تطبيق Electron: كل ملفاته مع مكتباته، والملفات غير المضغوطة، وطريقة تشغيله.</summary>
+    string Electron(string asar, string dir, CancellationToken ct)
+    {
+        dir = Path.Combine(dir, "app"); int n = ExtractAsar(asar, dir, ct); var un = asar + ".unpacked"; if (Directory.Exists(un)) foreach (var f in Directory.EnumerateFiles(un, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = true })) { ct.ThrowIfCancellationRequested(); var to = Path.Combine(dir, Path.GetRelativePath(un, f)); Directory.CreateDirectory(Path.GetDirectoryName(to)!); File.Copy(f, to, true); n++; }
+        var ver = Regex.Match(string.Join("\n", Strings.Where(s => s.Contains("Electron/"))), @"Electron/(\d+\.\d+\.\d+)").Groups[1].Value; File.WriteAllText(Path.Combine(Path.GetDirectoryName(dir)!, "RUN.md"), $"# Run it\n\nThe untouched program is in `original`. To run the readable code in `app`:\n\n```\nnpx electron{(ver == "" ? "" : "@" + ver)} app\n```\n\nIt needs Node.js. Parts that the program downloads later, or keeps in the user's profile, are not in its folder.\n"); return $"{n} JavaScript app files";
     }
     public static int ExtractAsar(string asar, string dir, CancellationToken ct = default)
     {
@@ -189,7 +203,7 @@ public sealed class BinarySession
             if (depth > 60) return;
             foreach (var f in files.EnumerateObject())
             {
-                ct.ThrowIfCancellationRequested(); var r = rel == "" ? f.Name : rel + "/" + f.Name; if (f.Name is "node_modules" or "" or "." or "..") continue; if (f.Value.TryGetProperty("files", out var sub)) { Walk(sub, r, depth + 1); continue; }
+                ct.ThrowIfCancellationRequested(); var r = rel == "" ? f.Name : rel + "/" + f.Name; if (f.Name is "" or "." or "..") continue; if (f.Value.TryGetProperty("files", out var sub)) { Walk(sub, r, depth + 1); continue; }
                 if (!f.Value.TryGetProperty("offset", out var o) || !f.Value.TryGetProperty("size", out var sz)) continue; long size = sz.GetInt64(), at = data + long.Parse(o.GetString()!); if (size < 0 || at < data || at + size > fs.Length || (total += size) > 2L << 30 || ++n > 200_000) throw new InvalidOperationException("Damaged asar file.");
                 var full = Path.GetFullPath(Path.Combine(dir, r)); if (!full.StartsWith(Path.GetFullPath(dir).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase) || f.Name.Contains(':')) throw new InvalidOperationException("Unsafe path in asar."); Directory.CreateDirectory(Path.GetDirectoryName(full)!); fs.Position = at; using var w = File.Create(full); var buf = new byte[81920]; while (size > 0) { int g = fs.Read(buf, 0, (int)Math.Min(buf.Length, size)); if (g == 0) break; w.Write(buf, 0, g); size -= g; }
             }

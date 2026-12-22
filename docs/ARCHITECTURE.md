@@ -29,6 +29,8 @@ SDK = this spec + `Zplugin`/`IAiProvider` types in `src/DevLens.AI`.
 ## Honest limits
 - Not implemented: Tree-sitter/LSP, semantic/vector search, dynamic analysis, binary patching, MSI installer (zip + install.ps1 instead), online marketplace, OAuth sign-in (providers don't offer it for consumer subscriptions; local runtimes + optional API keys are supported).
 - Non-C# symbols are regex-based. Dependency resolution covers C#, JS/TS, Python, Java/Kotlin, C/C++, Go, Rust, Lua by static analysis; other languages: pick the files yourself.
+- `AppRecovery` copies the program to `original` and writes one C# project per own assembly (libraries by others stay as files). `RecoveryBuild` builds the result, repairs known decompiler mistakes, and falls back to the original file for a library that does not build; it reports which.
+- A second proposal for a file that already has one waiting is added to it, and approval applies only what was shown.
 - Binaries are never executed. Native code is shown as summarised/annotated assembly, not recovered C. .NET is decompiled to C#; obfuscated code stays obfuscated. Only x86/x64 is disassembled.
 
 ## New project (v2)

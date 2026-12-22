@@ -314,20 +314,22 @@ public sealed class McpTools
     async Task<string> Propose(Project p, string path, string? oldText, string? newText, string? content, string? reason)
     {
         if (!Allowed(path)) return "That file type cannot be edited through MCP.";
-        var full = SafePaths.Inside(p.RootPath, path); var exists = File.Exists(full);
+        var full = SafePaths.Inside(p.RootPath, path); var exists = File.Exists(full); await using var db = _f.Create(); var hash = PendingEdit.HashOf(full);
+        // تعديل ثانٍ على ملف له اقتراح ينتظر: نبني عليه وندمجهما، وإلا أبطل تطبيقُ الأول الثاني
+        var prev = await db.PendingEdits.Where(x => x.ProjectId == p.Id && x.Path == path && x.Status == "pending" && x.BaseHash == hash).OrderByDescending(x => x.Id).FirstOrDefaultAsync();
         if (content == null)
         {
-            if (!exists || string.IsNullOrEmpty(oldText) || newText == null) return "Give new_content, or old_text + new_text for an existing file.";
-            var cur = await File.ReadAllTextAsync(full); var crlf = cur.Contains("\r\n");
+            if (!exists && prev == null || string.IsNullOrEmpty(oldText) || newText == null) return "Give new_content, or old_text + new_text for an existing file.";
+            var cur = prev?.NewContent ?? await File.ReadAllTextAsync(full); var crlf = cur.Contains("\r\n");
             string Fit(string s) => crlf ? s.Replace("\r\n", "\n").Replace("\n", "\r\n") : s.Replace("\r\n", "\n");
             var o = Fit(oldText); int at = cur.IndexOf(o, StringComparison.Ordinal);
             if (at < 0 || cur.IndexOf(o, at + 1, StringComparison.Ordinal) >= 0) return "old_text must appear exactly once.";
             content = cur[..at] + Fit(newText) + cur[(at + o.Length)..];
         }
         if (content.Length > 1_000_000) return "Too large.";
-        await using var db = _f.Create();
+        if (prev != null) { prev.NewContent = content; if (!string.IsNullOrWhiteSpace(reason)) { var j = prev.Reason + " + " + reason; prev.Reason = j.Length > 300 ? j[..300] : j; } await db.SaveChangesAsync(); return $"Added to proposal #{prev.Id} for the same file; it waits for the user's approval in DevLens → Approvals. Nothing was written."; }
         if (await db.PendingEdits.CountAsync(x => x.Status == "pending") >= 50) return "Too many pending proposals; ask the user to review them.";
-        var e = new PendingEdit { ProjectId = p.Id, Path = path, NewContent = content, BaseHash = PendingEdit.HashOf(full), Reason = (reason ?? "").Length > 300 ? reason![..300] : reason ?? "" };
+        var e = new PendingEdit { ProjectId = p.Id, Path = path, NewContent = content, BaseHash = hash, Reason = (reason ?? "").Length > 300 ? reason![..300] : reason ?? "" };
         db.PendingEdits.Add(e); await db.SaveChangesAsync();
         return $"Proposal #{e.Id} waiting for the user's approval in DevLens → Approvals. Nothing was written.";
     }

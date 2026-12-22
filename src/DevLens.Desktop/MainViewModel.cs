@@ -190,7 +190,10 @@ public partial class MainViewModel : ObservableObject
 
     void RenderInspector()
     {
-        var p = Selected?.P; if (p == null) { Inspector = "Import a project to begin."; return; }
+        var p = Selected?.P; Inspector = p == null ? "Import a project to begin." : Describe(p);
+    }
+    public static string Describe(Project p)
+    {
         var sb = new StringBuilder();
         sb.AppendLine(p.Name).AppendLine(new string('─', 30));
         sb.AppendLine($"Source   : {p.Source}").AppendLine($"Path     : {p.RootPath}");
@@ -210,6 +213,6 @@ public partial class MainViewModel : ObservableObject
             sb.AppendLine().AppendLine("Note: non-C# symbols are heuristic (regex), not full AST parses.");
         }
         else sb.AppendLine().AppendLine("Not indexed yet. Press 'Index / Re-index'.");
-        Inspector = sb.ToString();
+        return sb.ToString();
     }
 }

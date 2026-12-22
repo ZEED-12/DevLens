@@ -24,7 +24,7 @@ async Task<JsonObject?> Handle(JsonObject req)
     JsonNode result;
     switch (method)
     {
-        case "initialize": Live(req["params"]?["clientInfo"]?["name"]?.GetValue<string>()); result = new JsonObject { ["protocolVersion"] = req["params"]?["protocolVersion"]?.GetValue<string>() ?? "2024-11-05", ["capabilities"] = new JsonObject { ["tools"] = new JsonObject(), ["prompts"] = new JsonObject() }, ["serverInfo"] = new JsonObject { ["name"] = "devlens", ["version"] = "2.2.1" }, ["instructions"] = McpTools.Instructions }; break;
+        case "initialize": Live(req["params"]?["clientInfo"]?["name"]?.GetValue<string>()); result = new JsonObject { ["protocolVersion"] = req["params"]?["protocolVersion"]?.GetValue<string>() ?? "2024-11-05", ["capabilities"] = new JsonObject { ["tools"] = new JsonObject(), ["prompts"] = new JsonObject() }, ["serverInfo"] = new JsonObject { ["name"] = "devlens", ["version"] = "2.3.0" }, ["instructions"] = McpTools.Instructions }; break;
         case "tools/list": result = new JsonObject { ["tools"] = tools.List() }; break;
         case "prompts/list": result = new JsonObject { ["prompts"] = tools.Prompts() }; break;
         case "prompts/get": if (tools.Prompt(req["params"]?["name"]?.GetValue<string>(), req["params"]?["arguments"]?["request"]?.GetValue<string>()) is not { } pr) return Error(-32602, "unknown prompt"); result = pr; break;

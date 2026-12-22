@@ -12,6 +12,8 @@
 |---|---|
 | **Join projects** | Pick parts of two or more projects, see the new project as a coloured tree, answer 10 questions, and build it in a new folder. Your originals are never changed. |
 | **Read a program** | Open an EXE or DLL. .NET turns into C#. Native programs show functions, calls, strings and who uses what. The program is never run. |
+| **Copy a whole program** | One press makes an exact copy that runs, recovers the code, screens, icons and resources of a .NET program, and builds it again from that code. Electron apps give their JavaScript. |
+| **See one project** | Choose a project and see its tree and everything about it. Press it for its folder and other options. |
 | **Use your own AI** | AI apps that support MCP can connect. If a supported AI command-line app is installed, one press runs it inside DevLens with your own account. |
 | **Send the AI less** | The AI gets the few functions it needs instead of whole files. |
 | **Stay in control** | Every change an AI writes waits for your approval, with a backup and undo. |
@@ -67,7 +69,9 @@ On 27 test questions the right code was shown for 21, and its exact place was gi
 ## Limits
 
 - Windows only.
-- Native programs are explained, not turned back into C or C++ source.
+- Native programs (C, C++, Rust…) are copied and explained, not turned back into source. No tool can recover their original source.
+- Recovered code has no comments or original local names. Obfuscated programs stay hard to read, and some programs need fixes before they build again.
+- Copyright notices and licence checks are kept. Copying a program does not give you the right to share or sell it.
 - C# is understood best. Other languages use simpler rules.
 - Not every AI app in the list has been tested with DevLens yet.
 - AI answers can be wrong. Read a change before you approve it.
@@ -89,6 +93,7 @@ Only analyse programs you own or are allowed to study.
 
 - **ادمج المشاريع:** اختر أجزاء من مشروعين أو أكثر، شوف شكل المشروع الجديد كشجرة ملوّنة، جاوب على 10 أسئلة، وينبني في مجلد جديد. مشاريعك الأصلية ما تتغيّر.
 - **افهم أي برنامج:** افتح EXE أو DLL. برامج ‎.NET تطلع لك كود C#، والبرامج الثانية تشوف دوالها ونصوصها ومين يستخدم مين. البرنامج ما يشتغل أبداً.
+- **انسخ برنامجاً كاملاً:** ضغطة وحدة تعطيك نسخة طبق الأصل تشتغل، وتستخرج كود برنامج ‎.NET وواجهاته وأيقوناته، وتبنيه من جديد من الكود. برامج C++‎ تنتسخ وتنشرح، بس كودها الأصلي ما ينقدر يُسترجع.
 - **اربط ذكاءك:** اضغط «اختر الذكاء» في الرئيسية، واختر البرنامج اللي تستخدمه. يستلم 23 مهارة و14 قاعدة أول ما ينربط.
 - **القرار لك:** أي تعديل يكتبه الذكاء ينتظر موافقتك، ومعه نسخة احتياطية ورجوع.
 
