@@ -1,0 +1,2 @@
+{ "id":"devlens.openrouter","name":"OpenRouter (any model)","version":"1.0.0","author":"DevLens examples","description":"One API key, many models.","kind":"ai-provider","minHostVersion":"1.0.0",
+  "permissions":["network:openrouter.ai"],"provider":{"type":"openai-compatible","baseUrl":"https://openrouter.ai/api/v1","defaultModel":"anthropic/claude-sonnet-4.5","auth":"apikey"} }

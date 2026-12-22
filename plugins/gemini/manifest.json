@@ -1,0 +1,2 @@
+{ "id":"devlens.gemini","name":"Gemini (API)","version":"1.0.0","author":"DevLens examples","description":"Google Gemini API (API key).","kind":"ai-provider","minHostVersion":"1.0.0",
+  "permissions":["network:generativelanguage.googleapis.com"],"provider":{"type":"gemini","baseUrl":"https://generativelanguage.googleapis.com","defaultModel":"gemini-2.0-flash","auth":"apikey"} }

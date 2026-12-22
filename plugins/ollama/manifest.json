@@ -1,0 +1,7 @@
+{
+  "id": "devlens.ollama", "name": "Ollama (local models)", "version": "1.0.0", "author": "DevLens examples",
+  "description": "Runs prompts against a local Ollama server. No data leaves your machine.",
+  "kind": "ai-provider", "minHostVersion": "1.0.0",
+  "permissions": ["network:localhost"],
+  "provider": { "type": "ollama", "baseUrl": "http://localhost:11434", "defaultModel": "qwen2.5-coder:7b", "auth": "none" }
+}

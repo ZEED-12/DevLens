@@ -1,0 +1,8 @@
+{
+  "id": "devlens.claude-api", "name": "Claude (Anthropic API)", "version": "1.0.0", "author": "DevLens examples",
+  "description": "Official Anthropic Messages API. Requires an API key (advanced). A claude.ai chat subscription does NOT include API access.",
+  "kind": "ai-provider", "minHostVersion": "1.0.0",
+  "permissions": ["network:api.anthropic.com"],
+  "provider": { "type": "anthropic", "baseUrl": "https://api.anthropic.com", "defaultModel": "claude-sonnet-5-5", "auth": "apikey",
+                "signInNote": "Paste an API key from console.anthropic.com. Stored with Windows DPAPI." }
+}

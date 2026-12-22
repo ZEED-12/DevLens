@@ -1,0 +1,36 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\DevLens.Core\DevLens.Core.csproj" />
+    <ProjectReference Include="..\DevLens.Database\DevLens.Database.csproj" />
+    <ProjectReference Include="..\DevLens.Infrastructure\DevLens.Infrastructure.csproj" />
+    <ProjectReference Include="..\DevLens.CodeIntelligence\DevLens.CodeIntelligence.csproj" />
+    <ProjectReference Include="..\DevLens.ProjectGraph\DevLens.ProjectGraph.csproj" />
+    <ProjectReference Include="..\DevLens.MergeEngine\DevLens.MergeEngine.csproj" />
+    <ProjectReference Include="..\DevLens.ReverseEngineering\DevLens.ReverseEngineering.csproj" />
+    <ProjectReference Include="..\DevLens.AI\DevLens.AI.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.3.2" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <ApplicationIcon>Assets\devlens.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup><Resource Include="Assets\logo.png" /><Resource Include="Assets\devlens.ico" /></ItemGroup>
+  <ItemGroup><None Include="..\..\dist\plugins\*.zplugin" Link="bundled-plugins\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="..\DevLens.Mcp\DevLens.Mcp.csproj" ReferenceOutputAssembly="false" /></ItemGroup>
+  <Target Name="CopyMcp" AfterTargets="Build" Condition="'$(Configuration)'=='Debug'">
+    <ItemGroup><McpFiles Include="..\DevLens.Mcp\bin\$(Configuration)\net8.0\**\*.*" /></ItemGroup>
+    <Copy SourceFiles="@(McpFiles)" DestinationFiles="@(McpFiles->'$(OutDir)mcp\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+</Project>
+

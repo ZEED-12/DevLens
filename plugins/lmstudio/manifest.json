@@ -1,0 +1,7 @@
+{
+  "id": "devlens.lmstudio", "name": "LM Studio (local server)", "version": "1.0.0", "author": "DevLens examples",
+  "description": "OpenAI-compatible local server started from LM Studio.",
+  "kind": "ai-provider", "minHostVersion": "1.0.0",
+  "permissions": ["network:localhost"],
+  "provider": { "type": "openai-compatible", "baseUrl": "http://localhost:1234/v1", "defaultModel": "local-model", "auth": "none" }
+}

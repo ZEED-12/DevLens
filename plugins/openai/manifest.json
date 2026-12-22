@@ -1,0 +1,2 @@
+{ "id":"devlens.openai","name":"OpenAI (API)","version":"1.0.0","author":"DevLens examples","description":"Official OpenAI API (API key required; a ChatGPT subscription is not an API key).","kind":"ai-provider","minHostVersion":"1.0.0",
+  "permissions":["network:api.openai.com"],"provider":{"type":"openai-compatible","baseUrl":"https://api.openai.com/v1","defaultModel":"gpt-4o","auth":"apikey"} }

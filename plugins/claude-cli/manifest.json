@@ -1,0 +1,2 @@
+{ "id":"devlens.claude-code-cli","name":"Claude Code (local CLI)","version":"1.0.0","author":"DevLens examples","description":"Uses your installed, signed-in Claude Code CLI (claude -p) — the officially supported way to use a Claude subscription outside the web app. Prompt goes through stdin.","kind":"ai-provider","minHostVersion":"1.0.0",
+  "permissions":["exec:claude"],"provider":{"type":"cli","command":"claude","args":["-p"],"auth":"none"} }
