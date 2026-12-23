@@ -314,6 +314,10 @@ public partial class MainViewModel
     async Task RevShowAsync() { var b = _bin; var i = RevItem; if (b == null || i == null) return; bool full = RevFull; if (RevStrings) { ReportText = i; return; } var name = i.Split(' ')[0]; ReportText = await Task.Run(() => b.Code(name, full)); }
     [RelayCommand] void RevOverview() { if (_bin != null) ReportText = Loc.Binary(_bin.Overview()); }
     [ObservableProperty] string cloneDir = ""; [RelayCommand] void OpenClone() { if (Directory.Exists(CloneDir)) Process.Start("explorer.exe", $"\"{CloneDir}\""); }
+    static string? VsCode() => new[] { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs"), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) }.Select(x => Path.Combine(x, "Microsoft VS Code", "Code.exe")).FirstOrDefault(File.Exists);
+    /// <summary>يفتح المجلد في VS Code إذا كان مثبّتاً، وإلا يقول للمستخدم.</summary>
+    public void OpenInCode(string dir) { if (!Directory.Exists(dir)) { Status = "Folder not found: " + dir; return; } if (VsCode() is not { } c) { Status = "VS Code is not installed on this computer."; return; } var i = new ProcessStartInfo(c) { UseShellExecute = false }; i.ArgumentList.Add(dir); Process.Start(i); Status = "Opened in VS Code."; }
+    [RelayCommand] void CloneInCode() => OpenInCode(CloneDir);
     static string BuildText(RecoveryBuild.Result r) => (r.Ok ? string.Format(Loc.T("Rebuilt from the recovered code: {0}"), r.Output) : string.Format(Loc.T("{0} error(s) stop the recovered code from building:"), r.Errors.Count) + "\n" + string.Join("\n", r.Errors.Take(30))) + (r.KeptOriginal.Count > 0 ? "\n" + string.Format(Loc.T("These parts did not build from code, so their original file is used: {0}"), string.Join(", ", r.KeptOriginal)) : "");
     /// <summary>ينسخ البرنامج كاملاً: نسخة طبق الأصل + كوده + بناؤه من جديد، ثم يشرحه الذكاء ويصلح ما لم ينبنِ (بموافقة المستخدم).</summary>
     [RelayCommand] public async Task RevExport()
@@ -323,9 +327,9 @@ public partial class MainViewModel
         var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "DevLens Projects"); if (Cli.LogDir != null) root = Path.Combine(App.DataDir, "clones"); var n = Path.GetFileNameWithoutExtension(b.FilePath) + " (copy)"; var d = Path.Combine(root, n); for (int k = 2; Directory.Exists(d); k++) d = Path.Combine(root, $"{n} {k}"); string what = ""; RecoveryBuild.Result? built = null; bool done = false;
         await Busy("Copying the program and recovering its code…", async ct =>
         {
-            what = await Task.Run(() => b.ExportProject(d, ct), ct); if (Directory.GetFiles(d, "*.sln").Length > 0) { Status = "Building the recovered program…"; built = await RecoveryBuild.RunAsync(d, null, ct); } done = true;
+            what = await Task.Run(() => b.ExportProject(d, ct), ct); if (Directory.GetFiles(d, "*.sln").Length > 0 || File.Exists(Path.Combine(d, "build.ps1"))) { Status = "Building the recovered program…"; built = await RecoveryBuild.RunAsync(d, null, ct); } done = true;
         });
-        if (!done) return; CloneDir = d; var text = Loc.T("✔ The whole program is copied.") + "\n" + d + "\n\n" + what + "\n\n" + Loc.T("original = the program exactly as it is, ready to run. The other folders are its code.") + "\n\n" + (built != null ? BuildText(built) : Loc.T("This kind of program has no C# project to build.")); _answer = text; ReportText = text; var p = await ImportCoreAsync(d); if (p == null) return; Status = "The whole program is copied.";
+        if (!done) return; CloneDir = d; var text = Loc.T("✔ The whole program is copied.") + "\n" + d + "\n\n" + what + "\n\n" + Loc.T("original = the program exactly as it is, ready to run. The other folders are its code.") + "\n" + Loc.T("To change it: open the copy in VS Code, edit, then press Ctrl+Shift+B to build.") + "\n\n" + (built != null ? BuildText(built) : Loc.T("This program is fully compiled, so there is no code to edit and build.")); _answer = text; ReportText = text; var p = await ImportCoreAsync(d); if (p == null) return; Status = "The whole program is copied.";
         if (Direct && !Cli.Offline) await ExplainClone(p, text, built);
     }
     async Task ExplainClone(Project p, string text, RecoveryBuild.Result? built)

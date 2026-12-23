@@ -20,7 +20,7 @@ public partial class MainWindow : Window
     {
         var vm = (MainViewModel)DataContext; vm.Selected = p; var m = new ContextMenu { FlowDirection = Loc.Arabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint };
         void Add(string icon, string text, Action act) { var i = new MenuItem { Header = Loc.T(text), Tag = icon }; i.Click += (_, _) => act(); m.Items.Add(i); }
-        Add("\uE838", "Show file location", () => vm.ShowLocation(p)); Add("\uE8C8", "Copy the path", () => vm.CopyPath(p)); m.Items.Add(new Separator());
+        Add("\uE838", "Show file location", () => vm.ShowLocation(p)); Add("\uE943", "Open in VS Code", () => vm.OpenInCode(p.P.RootPath)); Add("\uE8C8", "Copy the path", () => vm.CopyPath(p)); m.Items.Add(new Separator());
         Add("\uE946", "Everything about it", () => vm.ShowDetails(p)); Add("\uE8A9", "Show its tree", async () => await vm.ShowInTree(p)); Add("\uE72C", "Update", () => vm.IndexCommand.Execute(null)); Add("\uE768", "Build it", async () => await vm.BuildProject(p)); m.Items.Add(new Separator());
         Add("\uE7B8", p.P.IsArchived ? "Restore" : "Archive", () => vm.ArchiveCommand.Execute(null)); Add("\uE74D", "Remove from DevLens", () => vm.RemoveCommand.Execute(null)); return m;
     }

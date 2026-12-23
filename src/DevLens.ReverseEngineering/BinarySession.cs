@@ -38,10 +38,14 @@ public sealed class BinarySession
     bool Has(string s) => _b.AsSpan().IndexOf(Encoding.ASCII.GetBytes(s)) >= 0;
     string? Asar() { if (FilePath.EndsWith(".asar", StringComparison.OrdinalIgnoreCase)) return FilePath; var a = Path.Combine(Path.GetDirectoryName(FilePath)!, "resources", "app.asar"); return File.Exists(a) ? a : null; }
     string? SideDll() { var d = Path.ChangeExtension(FilePath, ".dll"); return !Managed && !Bundle && FilePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(d) && PeAnalyzer.Analyze(d).DotNet.Count > 0 ? d : null; }
+    /// <summary>مشغّل صغير، والبرنامج نفسه مكتبة أكبر منه بكثير وبنفس الاسم (مثل Spotify.exe وSpotify.dll).</summary>
+    string? BigDll() { var d = Path.ChangeExtension(FilePath, ".dll"); return !Managed && !Bundle && FilePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(d) && new FileInfo(d).Length is var n && n > 4 * new FileInfo(FilePath).Length && n < MaxBytes ? d : null; }
+    ProgramKind? _kind; bool _kindRead; public ProgramKind? Kind { get { if (!_kindRead) { _kindRead = true; if (FilePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) _kind = ProgramKind.Detect(FilePath); } return _kind; } }
+    string? CoreFile() => Asar() != null || SideDll() != null || Managed || Bundle ? null : BigDll() ?? (Kind?.Core is { } c && new FileInfo(c).Length < MaxBytes ? c : null);
     string Detect()
     {
-        if (Managed) return ".NET assembly (full C# recovery possible)"; if (Bundle) return ".NET single-file app (its assemblies can be extracted and decompiled)"; if (Asar() != null) return "Electron app (JavaScript source in app.asar)";
-        if (SideDll() is { } d) return $".NET launcher; the real code is in {Path.GetFileName(d)}"; if (Has("MEI\x0c\x0b\x0a\x0b\x0e")) return "PyInstaller (Python program)"; if (Has("Nullsoft.NSIS")) return "NSIS installer"; if (Has("Inno Setup Setup Data")) return "Inno Setup installer";
+        if (Managed) return ".NET assembly (full C# recovery possible)"; if (Bundle) return ".NET single-file app (its assemblies can be extracted and decompiled)"; if (Asar() != null) return "Electron app (JavaScript source in app.asar)"; if (Kind is { } kd && BigDll() == null) return kd.Name + (kd.Core != null ? $"; its code is in {Path.GetFileName(kd.Core)}" : "");
+        if (SideDll() is { } d) return $".NET launcher; the real code is in {Path.GetFileName(d)}"; if (BigDll() is { } big) return $"small launcher; the real program is in {Path.GetFileName(big)}"; if (Has("MEI\x0c\x0b\x0a\x0b\x0e")) return "PyInstaller (Python program)"; if (Has("Nullsoft.NSIS")) return "NSIS installer"; if (Has("Inno Setup Setup Data")) return "Inno Setup installer";
         if (Has("Go build ID:") || Has("Go buildinf:")) return "Go program"; if (Has("/rustc/")) return "Rust program"; if (Has("UnityPlayer")) return "Unity game launcher"; return "native code";
     }
 
@@ -160,18 +164,22 @@ public sealed class BinarySession
     {
         if (RealProgram(FilePath) is var real && !real.Equals(FilePath, StringComparison.OrdinalIgnoreCase)) return Open(real).ExportProject(dir, ct);
         if (Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any()) throw new InvalidOperationException("The target folder is not empty."); Directory.CreateDirectory(dir); File.WriteAllText(Path.Combine(dir, "BINARY.md"), $"# {Path.GetFileName(FilePath)}\n\n{Overview()}"); int copied = AppRecovery.CopyOriginal(FilePath, dir, ct); string what;
-        if (Managed) what = Full(FilePath, dir, "original", ct);
+        var core = CoreFile() is { } big ? new BinarySession(big) : this; if (Kind is { } kd) File.AppendAllText(Path.Combine(dir, "BINARY.md"), $"\n\n## Kind: {kd.Name}\n\n{kd.Note}"); if (core != this) File.AppendAllText(Path.Combine(dir, "BINARY.md"), $"\n\n# {Path.GetFileName(core.FilePath)}\n\nThe launcher above starts this file. This is the real program.\n\n{core.Overview()}"); if (Managed) what = Full(FilePath, dir, "original", ct);
         else if (Bundle) what = FromBundle(dir, ct);
         else if (Asar() is { } a) what = Electron(a, dir, ct);
         else if (SideDll() is { } d) what = Full(d, dir, "original", ct);
-        else if (Native is { } n)
+        else if (Kind?.ManagedMain is { } mm) what = Kind.Name + ": " + Full(mm, dir, Path.Combine("original", Path.GetRelativePath(ProgramKind.Root(FilePath), Path.GetDirectoryName(mm)!)), ct);
+        else if (Kind?.Pack is { } pack) { try { what = $"{Kind.Name}: {GodotPack.Extract(pack, Path.Combine(dir, "assets"), ct)} game file(s) taken out of the pack into assets"; } catch (InvalidOperationException e) { what = Kind.Name + ": " + e.Message; } }
+        else if (File.Exists(Path.Combine(Path.GetDirectoryName(FilePath)!, "resources", "app", "package.json"))) what = "Electron app; its JavaScript is in app/files";
+        else if (core.Native is { } n)
         {
             var order = n.Funcs.Values.Where(f => !f.Name.StartsWith("j_")).OrderBy(f => f.Va).Take(30000).ToList(); int k = 0; Directory.CreateDirectory(Path.Combine(dir, "code"));
             foreach (var g in order.Chunk(150)) { ct.ThrowIfCancellationRequested(); File.WriteAllText(Path.Combine(dir, "code", $"part{++k:000}_{g[0].Va:X}.asm"), string.Join("\n", g.Select(f => n.Render(f, false, 250)))); }
-            File.WriteAllText(Path.Combine(dir, "strings.md"), string.Join("\n", Strings.Take(20000))); File.WriteAllText(Path.Combine(dir, "imports.md"), string.Join("\n", Report.Imports.Select(i => $"## {i.Dll}\n{string.Join(", ", i.Functions)}"))); what = $"{order.Count} functions as readable assembly (native code has no original source to recover)";
+            File.WriteAllText(Path.Combine(dir, "strings.md"), string.Join("\n", core.Strings.Where(s => s.Length >= 6).Take(40000))); File.WriteAllText(Path.Combine(dir, "imports.md"), string.Join("\n", core.Report.Imports.Select(i => $"## {i.Dll}\n{string.Join(", ", i.Functions)}"))); what = $"{order.Count} functions as readable assembly from {Path.GetFileName(core.FilePath)} (native code has no original source to recover)";
         }
         else what = "no readable code for this format";
-        return $"exact copy of {copied} file(s); {what}";
+        var edit = EditableApp.Make(dir, FilePath, Kind, ct); int left = File.Exists(Path.Combine(dir, "LEFT_OUT.md")) ? File.ReadLines(Path.Combine(dir, "LEFT_OUT.md")).Count(l => l.StartsWith("- ")) : 0;
+        return $"exact copy of {copied} file(s); {(Kind is { Core: not null } or { Name: not null, ManagedMain: null, Pack: null } ? Kind!.Name + "; " : "")}{what}" + (edit.Text != "" ? "; " + edit.Text : "") + (left > 0 ? $"; your sign-in data was not copied ({left} item(s), see LEFT_OUT.md)" : "");
     }
     string Full(string file, string dir, string store, CancellationToken ct)
     {

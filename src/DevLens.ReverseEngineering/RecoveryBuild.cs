@@ -12,18 +12,24 @@ public static class RecoveryBuild
 
     public static async Task<Result> RunAsync(string dir, IProgress<string>? log = null, CancellationToken ct = default)
     {
-        var sln = Directory.GetFiles(dir, "*.sln").FirstOrDefault(); if (sln == null) return new(false, "", new(), new() { "There is no buildable project here." });
+        var sln = Directory.GetFiles(dir, "*.sln").FirstOrDefault(); bool pack = File.Exists(Path.Combine(dir, "build.ps1")) && File.Exists(Path.Combine(dir, "devlens.build.json")); if (sln == null && pack) return await Pack(dir, new(), log, ct);
+        if (sln == null) return new(false, "", new(), new() { "There is no buildable project here." });
         var name = Path.GetFileNameWithoutExtension(sln); var store = Directory.Exists(Path.Combine(dir, "unpacked")) ? "unpacked" : "original"; var kept = new List<string>(); var errors = new List<string>();
         for (int round = 1; round <= 6; round++)
         {
             log?.Report($"build {round}"); var (code, text) = await Dotnet($"build \"{sln}\" -c Release --nologo -v q", dir, ct);
-            if (code == 0) return new(true, Output(dir, name), kept, new());
+            if (code == 0) return pack ? await Pack(dir, kept, log, ct) : new(true, Output(dir, name), kept, new());
             errors = text.Split('\n').Where(l => Regex.IsMatch(l, @"\berror( [A-Z]+\d+)?\s*:", RegexOptions.IgnoreCase)).Select(l => l.Trim()).Distinct().ToList();
             if (round < 6 && Repair(errors)) continue;
             var bad = errors.Select(e => Regex.Match(e, @"\[[^\]]*[\\/]([^\\/\]]+)\.csproj(::[^\]]*)?\]\s*$").Groups[1].Value).Where(n => n != "" && !n.Equals(name, StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).Where(n => File.Exists(Path.Combine(dir, store, n + ".dll"))).ToList();
             if (bad.Count == 0) break; foreach (var b in bad) { log?.Report($"{b}: " + errors.First(e => e.Contains($"{b}.csproj"))); Keep(dir, sln, store, b); kept.Add(b); }
         }
         return new(false, "", kept, errors.Select(e => e.Replace(dir + "\\", "")).Take(60).ToList());
+    }
+    /// <summary>يضع الكود المعدّل داخل نسخة جديدة من البرنامج (build.ps1 الذي كتبه DevLens).</summary>
+    static async Task<Result> Pack(string dir, List<string> kept, IProgress<string>? log, CancellationToken ct)
+    {
+        log?.Report("pack"); var (c, t) = await Execute("powershell", $"-NoProfile -ExecutionPolicy Bypass -File \"{Path.Combine(dir, "build.ps1")}\"", dir, ct); var o = Regex.Match(t, @"^Done: (.+?)\r?$", RegexOptions.Multiline).Groups[1].Value; return c == 0 && File.Exists(o) ? new(true, Path.GetFullPath(o), kept, new()) : new(false, "", kept, t.Split('\n').Select(l => l.Trim()).Where(l => l != "").TakeLast(20).ToList());
     }
     /// <summary>أخطاء معروفة في الكود المسترجع لها إصلاح واحد لا يغيّر السلوك. ترجع true إذا تغيّر شيء.</summary>
     static bool Repair(List<string> errors)
@@ -55,9 +61,10 @@ public static class RecoveryBuild
         }
         var s = File.ReadAllText(sln); var id = Regex.Match(s, "= \"" + Regex.Escape(part) + "\", \"[^\"]*\", \"(\\{[^}]*\\})\"\\r?\\nEndProject\\r?\\n"); if (!id.Success) return; s = Regex.Replace(s, "Project\\(\"[^\"]*\"\\) " + Regex.Escape(id.Value), ""); File.WriteAllText(sln, string.Join("\n", s.Split('\n').Where(l => !l.Contains(id.Groups[1].Value))));
     }
-    static async Task<(int, string)> Dotnet(string args, string cwd, CancellationToken ct)
+    static Task<(int, string)> Dotnet(string args, string cwd, CancellationToken ct) => Execute("dotnet", args, cwd, ct);
+    static async Task<(int, string)> Execute(string exe, string args, string cwd, CancellationToken ct)
     {
-        var psi = new ProcessStartInfo("dotnet", args) { WorkingDirectory = cwd, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true }; psi.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en"; psi.Environment["MSBUILDDISABLENODEREUSE"] = "1"; Process p; try { p = Process.Start(psi)!; } catch (System.ComponentModel.Win32Exception) { return (-1, "error: the .NET SDK is not installed."); }
+        var psi = new ProcessStartInfo(exe, args) { WorkingDirectory = cwd, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true }; psi.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en"; psi.Environment["MSBUILDDISABLENODEREUSE"] = "1"; Process p; try { p = Process.Start(psi)!; } catch (System.ComponentModel.Win32Exception) { return (-1, "error: the .NET SDK is not installed."); }
         using (p) { using var lim = CancellationTokenSource.CreateLinkedTokenSource(ct); lim.CancelAfter(TimeSpan.FromMinutes(8)); var o = p.StandardOutput.ReadToEndAsync(); var e = p.StandardError.ReadToEndAsync(); try { await p.WaitForExitAsync(lim.Token); } catch (OperationCanceledException) { try { p.Kill(true); } catch (InvalidOperationException) { } ct.ThrowIfCancellationRequested(); return (-1, "error: the build took longer than 8 minutes."); } return (p.ExitCode, await o + "\n" + await e); }
     }
 }

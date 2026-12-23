@@ -27,7 +27,7 @@ public static class AppRecovery
     }
 
     /// <summary>أكبر برنامج ننسخه كاملاً. الأكبر منه يُرفض بدل نسخه ناقصاً.</summary>
-    const long MaxCopy = 8L << 30; const int MaxCopyFiles = 100_000;
+    const long MaxCopy = 200L << 30; const int MaxCopyFiles = 100_000;
     static readonly Lazy<(HashSet<string> Core, HashSet<string> Desk, HashSet<string> Web)> Fx = new(() =>
     {
         var core = Path.GetDirectoryName(typeof(object).Assembly.Location)!; var shared = Path.GetDirectoryName(Path.GetDirectoryName(core)); HashSet<string> Names(params string[] dirs) => dirs.Where(Directory.Exists).SelectMany(d => Directory.GetFiles(d, "*.dll")).Select(f => Path.GetFileNameWithoutExtension(f)!).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -53,14 +53,25 @@ public static class AppRecovery
     {
         static string P(Environment.SpecialFolder f) => Environment.GetFolderPath(f).TrimEnd('\\'); var full = Path.GetFullPath(dir).TrimEnd('\\'); if (Path.GetPathRoot(full)?.TrimEnd('\\') == full) return false; var home = P(Environment.SpecialFolder.UserProfile); var win = P(Environment.SpecialFolder.Windows); var local = P(Environment.SpecialFolder.LocalApplicationData);
         if (new[] { home, Path.Combine(home, "Downloads"), P(Environment.SpecialFolder.DesktopDirectory), P(Environment.SpecialFolder.MyDocuments), Path.GetTempPath().TrimEnd('\\'), local, Path.Combine(local, "Programs"), P(Environment.SpecialFolder.ApplicationData), P(Environment.SpecialFolder.ProgramFiles), P(Environment.SpecialFolder.ProgramFilesX86) }.Any(x => full.Equals(x, StringComparison.OrdinalIgnoreCase)) || win != "" && full.StartsWith(win, StringComparison.OrdinalIgnoreCase)) return false;
-        return new[] { ".deps.json", ".exe.config", ".runtimeconfig.json" }.Any(e => File.Exists(Path.Combine(dir, main + e))) || Directory.Exists(Path.Combine(dir, "resources")) || Directory.EnumerateFiles(dir, "*.dll").Any() || Directory.EnumerateFiles(dir, "unins*.exe").Any();
+        return new[] { ".deps.json", ".exe.config", ".runtimeconfig.json" }.Any(e => File.Exists(Path.Combine(dir, main + e))) || Directory.Exists(Path.Combine(dir, "resources")) || Directory.EnumerateFiles(dir, "*.dll").Any() || Directory.EnumerateFiles(dir, "unins*.exe").Any() || Path.GetFileName(Path.GetDirectoryName(full)) == "common" && full.Contains("steamapps", StringComparison.OrdinalIgnoreCase) || ProgramKind.Detect(Path.Combine(dir, main + ".exe")) != null;
     }
     static readonly EnumerationOptions All = new() { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = true };
+    static readonly HashSet<string> PrivateDirs = new(StringComparer.OrdinalIgnoreCase) { "User Data", "UserData", "Local Storage", "Session Storage", "IndexedDB" };
+    static readonly Regex PrivateFile = new(@"^(Cookies|Login Data|Web Data|Local State|History)(-journal)?$|(^|[-_])device[-_](id|state)$", RegexOptions.IgnoreCase), Token = new(@"saved_credentials|autologin\.\w+\s*=|[\w.\-]*(refresh|access|auth|session|bearer)_?token[""']?\s*[:=]\s*[""']?[A-Za-z0-9+/_=\-.]{20,}", RegexOptions.IgnoreCase), Pass = new(@"^\s*[\w.\-]*(password|passwd)\s*=\s*\S{4,}", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+    /// <summary>بيانات صاحب الجهاز (دخول، كوكيز، حساب) التي يحفظها البرنامج داخل مجلده. ليست جزءاً من البرنامج ولا تُنسخ أبداً.</summary>
+    public static bool IsPrivate(string root, string file)
+    {
+        var rel = Path.GetRelativePath(root, file).Split('\\', '/'); if (rel.Length > 1 && rel[0].Equals("Users", StringComparison.OrdinalIgnoreCase) || rel[..^1].Any(PrivateDirs.Contains) || PrivateFile.IsMatch(rel[^1])) return true;
+        var ext = Path.GetExtension(file).ToLowerInvariant(); if (ext is not ("" or ".json" or ".ini" or ".cfg" or ".conf" or ".config" or ".xml" or ".txt" or ".dat" or ".toml" or ".yaml" or ".yml" or ".env") || new FileInfo(file).Length > 1_000_000) return false; string t; try { t = File.ReadAllText(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return true; }
+        // ملفات الترجمة فيها كلمة Password كنص للواجهة، وليست كلمة سر
+        bool words = rel[..^1].Any(x => Regex.IsMatch(x, @"^(locales?|lang(uages?)?|i18n|l10n|translations?|nls)$", RegexOptions.IgnoreCase)) || Regex.IsMatch(rel[^1], @"^[a-z]{2,3}([-_][A-Za-z]{2,4})?\.\w+$");
+        return Token.IsMatch(t) || !words && (ext is "" or ".ini" or ".cfg" or ".conf" or ".env") && Pass.IsMatch(t);
+    }
     /// <summary>نسخة طبق الأصل من البرنامج: مجلده كاملاً، أو الملف وحده إذا كان في مجلد عام مثل «التنزيلات».</summary>
     public static int CopyOriginal(string mainFile, string dir, CancellationToken ct = default)
     {
-        var src = Path.GetDirectoryName(Path.GetFullPath(mainFile))!; var to = Path.GetFullPath(Path.Combine(dir, "original")); Directory.CreateDirectory(to); if (!IsAppFolder(src, Path.GetFileNameWithoutExtension(mainFile))) { File.Copy(mainFile, Path.Combine(to, Path.GetFileName(mainFile)), true); return 1; }
-        if (Path.GetFullPath(dir).StartsWith(src + "\\", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Choose a target outside the program's own folder."); var files = Directory.EnumerateFiles(src, "*", All).Take(MaxCopyFiles + 1).ToList(); long total = 0; foreach (var f in files) total += new FileInfo(f).Length;
+        var src = ProgramKind.Root(mainFile); var to = Path.GetFullPath(Path.Combine(dir, "original")); Directory.CreateDirectory(to); if (src == Path.GetDirectoryName(Path.GetFullPath(mainFile)) && !IsAppFolder(src, Path.GetFileNameWithoutExtension(mainFile))) { File.Copy(mainFile, Path.Combine(to, Path.GetFileName(mainFile)), true); return 1; }
+        if (Path.GetFullPath(dir).StartsWith(src + "\\", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Choose a target outside the program's own folder."); var files = Directory.EnumerateFiles(src, "*", All).Take(MaxCopyFiles + 1).ToList(); if (files.Count <= MaxCopyFiles) { var priv = files.Where(f => IsPrivate(src, f)).ToHashSet(); if (priv.Count > 0) { files.RemoveAll(priv.Contains); File.WriteAllText(Path.Combine(dir, "LEFT_OUT.md"), "# Left out on purpose\n\nThese files hold your own sign-in or account data. They are not part of the program, so they were not copied:\n\n" + string.Join("\n", priv.Select(f => "- " + (Path.GetRelativePath(src, f).Split('\\') is { Length: > 1 } r && (r[0].Equals("Users", StringComparison.OrdinalIgnoreCase) || r[..^1].Any(PrivateDirs.Contains)) ? r[0] + "\\\u2026" : Path.GetRelativePath(src, f))).Distinct()) + "\n"); } } long total = 0; foreach (var f in files) total += new FileInfo(f).Length;
         if (total > MaxCopy || files.Count > MaxCopyFiles) throw new InvalidOperationException($"This program's folder is too large to copy ({total >> 30} GB, {files.Count:N0} files)."); if (new DriveInfo(Path.GetPathRoot(to)!).AvailableFreeSpace < total + (1L << 30)) throw new InvalidOperationException($"Not enough free disk space: {(total >> 20) + 1024:N0} MB needed.");
         foreach (var f in files) { ct.ThrowIfCancellationRequested(); var t = Path.Combine(to, Path.GetRelativePath(src, f)); Directory.CreateDirectory(Path.GetDirectoryName(t)!); File.Copy(f, t, true); } return files.Count;
     }
@@ -121,7 +132,7 @@ public static class AppRecovery
     }
     static void Rights(string dir, List<string> own, IEnumerable<string> libs, string store)
     {
-        var sb = new StringBuilder("# Who owns what\n\nThis program was recovered from a finished program. Its notices were kept as they are. Recovering code does not give you the right to publish or sell it: you need to own the program, or have its licence or its owner's permission. The original folder can also hold your own settings, so look inside before you share it.\n\n## The program\n"); sb.Append(own.Count > 0 ? string.Join("\n", own) : "- No owner is written inside the files.").Append("\n\n## Libraries by others (kept unchanged in " + store + ")\n");
+        var sb = new StringBuilder("# Who owns what\n\nThis program was recovered from a finished program. Its notices were kept as they are. Recovering code does not give you the right to publish or sell it: you need to own the program, or have its licence or its owner's permission. Files with your own sign-in data were left out where DevLens recognised them, but look inside the original folder before you share it.\n\n## The program\n"); sb.Append(own.Count > 0 ? string.Join("\n", own) : "- No owner is written inside the files.").Append("\n\n## Libraries by others (kept unchanged in " + store + ")\n");
         foreach (var l in libs.OrderBy(x => x)) { var v = FileVersionInfo.GetVersionInfo(l); sb.Append($"- {Path.GetFileName(l)} {v.FileVersion}: {v.LegalCopyright}\n"); }
         var lic = Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Where(f => Regex.IsMatch(Path.GetFileName(f), @"^(licen[sc]e|copying|notice|eula|third.?party)", RegexOptions.IgnoreCase)).Take(50).Select(f => "- " + Path.GetRelativePath(dir, f)).ToList(); if (lic.Count > 0) sb.Append("\n## Licence files\n" + string.Join("\n", lic) + "\n"); File.WriteAllText(Path.Combine(dir, "RIGHTS.md"), sb.ToString());
     }

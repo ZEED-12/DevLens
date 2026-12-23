@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.4.0
+- Every copied program is now a project for VS Code: edit, press Ctrl+Shift+B, and your version is built in `build`. The original copy is never changed.
+- Web screens inside a program are unpacked and made readable, also when the code is hidden in the start-up snapshot (Chromium apps).
+- Recognises Unity, Unity IL2CPP, Unreal, Godot, RPG Maker, GameMaker, Ren'Py, LÖVE, Source, Flutter, Java, Qt, Electron and Chromium apps, and says what can be recovered from each.
+- Unity C# is recovered, built and put back in the game. Unencrypted Godot packs are opened.
+- A small launcher is followed to the big library that holds the real program.
+- **Security:** sign-in and account files that a program keeps in its own folder are no longer copied. If you made a copy with 2.3.0, look inside its `original` folder before you share it.
+
 ## 2.3.0
 - Reverse engineering copies the whole program with one press: an exact copy that runs, the code of every part, screens (XAML), icons, resources and libraries, and a solution that is built again from that code.
 - A part whose recovered code does not build uses its original file, and DevLens says so. A connected AI can explain the program and propose fixes for your approval.
